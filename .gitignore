@@ -1,0 +1,11 @@
+# Generated EPUBs and conversion state
+/FreeBSD-EPUBS/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Temporary files
+*.tmp
+*.log

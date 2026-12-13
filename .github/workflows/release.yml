@@ -1,0 +1,46 @@
+name: Build and release EPUBs
+
+on:
+  schedule:
+    - cron: '17 0 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: freebsd-epub-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          brew install --cask calibre
+          brew install uv epubcheck
+          echo "/Applications/calibre.app/Contents/MacOS" >> "$GITHUB_PATH"
+          export PATH="/Applications/calibre.app/Contents/MacOS:$PATH"
+          ebook-convert --version
+          epubcheck --version
+          uv --version
+          gh --version
+
+      - name: Generate EPUBs
+        run: uv run main.py
+
+      - name: Validate and release if changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_RELEASE: "true"
+        run: uv run release.py
