@@ -698,7 +698,7 @@ def convert_book(source_path, public_root, arguments):
     """Convert a prepared book and replace the previous EPUB only after success."""
     output_directory = arguments.output_dir.resolve()
     with tempfile.TemporaryDirectory(prefix='freebsd-epub-') as temporary_directory:
-        working_directory = Path(temporary_directory)
+        working_directory = Path(temporary_directory).resolve()
         title, language = prepare_book(source_path, public_root, working_directory)
         book_slug = book_location(source_path)[0].name
         source_hash = hash_prepared_content(working_directory)
@@ -825,7 +825,7 @@ def main():
 
     def run_archive(archive, book_slug):
         with tempfile.TemporaryDirectory(prefix='freebsd-src-') as temporary_path:
-            public_root = Path(temporary_path)
+            public_root = Path(temporary_path).resolve()
             extract_archive(archive, public_root)
             jobs = find_books(public_root)
             if arguments.book:
