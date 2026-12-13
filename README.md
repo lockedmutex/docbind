@@ -51,7 +51,7 @@ Only allowlisted books are downloaded or converted.
 
 ## Releases
 
-GitHub Actions runs weekly on NIX actions and can also be triggered manually. A release is created only when the collection manifest changes. Releases use `vYYYY.MM.DD.REVISION` (UTC) and include individual EPUBs, a complete ZIP, checksums and notices.
+GitHub Actions runs weekly on NIX actions and can also be triggered manually. A release is created only when the collection manifest changes and the current UTC date has no existing release tag. Releases use `vYYYY.MM.DD` (UTC) and include individual EPUBs, a complete ZIP, checksums and notices.
 
 `uv run release.py` is intended for CI and requires EPUBCheck, the GitHub CLI, `GH_TOKEN`, `GITHUB_REPOSITORY`, `GITHUB_SHA` and a complete generated collection. Releases are published automatically and marked Latest. Set `PUBLISH_RELEASE=false` in the workflow to use drafts instead. Release notes list changed books and generator updates. Review chapter and asset licenses before enabling the public workflow.
 

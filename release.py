@@ -28,7 +28,7 @@ EXPECTED_BOOKS = {
     'faq',
     'dev-model',
 }
-VERSION_PATTERN = re.compile(r'v\d{4}\.\d{2}\.\d{2}\.\d+')
+VERSION_PATTERN = re.compile(r'v\d{4}\.\d{2}\.\d{2}(?:\.\d+)?')
 
 
 def run_github_cli(*arguments):
@@ -74,23 +74,15 @@ def find_previous_release(releases, publish_publicly):
 
 
 def calculate_next_tag(repository, releases):
-    """Allocate a UTC calendar version without reusing a tag or draft release."""
-    prefix = datetime.now(timezone.utc).strftime('v%Y.%m.%d.')
+    """Return today's UTC calendar tag unless it is already occupied."""
+    version = datetime.now(timezone.utc).strftime('v%Y.%m.%d')
     repository_tags = run_github_cli(
         'api', '--paginate', f'repos/{repository}/tags?per_page=100',
         '--jq', '.[].name',
     ).splitlines()
     occupied_tags = set(repository_tags)
     occupied_tags.update(release['tag_name'] for release in releases)
-    revision = max(
-        (
-            int(version[len(prefix):])
-            for version in occupied_tags
-            if version.startswith(prefix) and version[len(prefix):].isdigit()
-        ),
-        default=-1,
-    ) + 1
-    return f'{prefix}{revision}'
+    return None if version in occupied_tags else version
 
 
 def collect_release_assets(manifest, staging_directory):
@@ -199,8 +191,11 @@ def main():
                 print(f'No changes since {previous_tag}')
                 return
 
-        assets = collect_release_assets(manifest, staging_directory)
         version = calculate_next_tag(repository, releases)
+        if version is None:
+            print("Today's UTC release tag already exists; skipping publication.")
+            return
+        assets = collect_release_assets(manifest, staging_directory)
         run_github_cli(
             'release', 'create', version,
             '--repo', repository,
