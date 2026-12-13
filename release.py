@@ -97,6 +97,7 @@ def collect_release_assets(manifest, staging_directory):
     """Validate the allowlisted EPUBs and package them with notices and checksums."""
     assets = []
     filenames = set()
+    failed_books = []
     for record in manifest['books'].values():
         filename = record['filename']
         if Path(filename).name != filename or not filename.endswith('.epub'):
@@ -107,8 +108,15 @@ def collect_release_assets(manifest, staging_directory):
         epub_path = OUTPUT_DIRECTORY / filename
         if not epub_path.is_file():
             raise FileNotFoundError(epub_path)
-        subprocess.run(['epubcheck', str(epub_path)], check=True)
-        assets.append(epub_path)
+        print(f'Validating: {filename}', flush=True)
+        result = subprocess.run(['epubcheck', str(epub_path)], check=False)
+        if result.returncode != 0:
+            failed_books.append(f'{filename} (exit {result.returncode})')
+        else:
+            assets.append(epub_path)
+
+    if failed_books:
+        raise ValueError('EPUBCheck failed for: ' + '; '.join(failed_books))
 
     assets.extend([
         OUTPUT_DIRECTORY / 'manifest.json',

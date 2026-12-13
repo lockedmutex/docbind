@@ -502,6 +502,67 @@ def prepare_book(source_path, public_root, working_directory):
     return title, language
 
 
+def normalize_table_columns(document_data):
+    """Wrap direct XHTML table columns without changing their attributes."""
+    from xml.dom import Node, minidom
+
+    xhtml_namespace = 'http://www.w3.org/1999/xhtml'
+    document = minidom.parseString(document_data)
+    changed = False
+    for table in document.getElementsByTagNameNS(xhtml_namespace, 'table'):
+        column_group = None
+        for child in list(table.childNodes):
+            if child.nodeType != Node.ELEMENT_NODE:
+                continue
+            if child.namespaceURI != xhtml_namespace or child.localName != 'col':
+                column_group = None
+                continue
+            if column_group is None:
+                qualified_name = f'{table.prefix}:colgroup' if table.prefix else 'colgroup'
+                column_group = document.createElementNS(xhtml_namespace, qualified_name)
+                table.insertBefore(column_group, child)
+            column_group.appendChild(child)
+            changed = True
+    return document.toxml(encoding='utf-8') if changed else document_data
+
+
+def normalize_epub_tables(path):
+    """Repair Calibre table markup in every XHTML manifest document."""
+    temporary_path = path.with_name(path.name + '.tables.tmp')
+    try:
+        with zipfile.ZipFile(path) as original_archive:
+            container = element_tree.fromstring(original_archive.read('META-INF/container.xml'))
+            package_path = container.find('.//{*}rootfile').get('full-path')
+            package = element_tree.fromstring(original_archive.read(package_path))
+            manifest = package.find('{http://www.idpf.org/2007/opf}manifest')
+            document_paths = {
+                posixpath.normpath(posixpath.join(posixpath.dirname(package_path), unquote(item.get('href'))))
+                for item in manifest if item.get('media-type') == 'application/xhtml+xml'
+            }
+            changes = {}
+            for document_path in document_paths:
+                original_data = original_archive.read(document_path)
+                normalized_data = normalize_table_columns(original_data)
+                if normalized_data != original_data:
+                    changes[document_path] = normalized_data
+            if not changes:
+                return
+            with zipfile.ZipFile(temporary_path, 'w') as updated_archive:
+                updated_archive.comment = original_archive.comment
+                for member_info in original_archive.infolist():
+                    member_data = changes.get(member_info.filename)
+                    if member_data is None:
+                        member_data = original_archive.read(member_info.filename)
+                    updated_archive.writestr(member_info, member_data)
+        with zipfile.ZipFile(temporary_path) as validated_archive:
+            if validated_archive.testzip() is not None:
+                raise ValueError('EPUB ZIP integrity check failed')
+        temporary_path.replace(path)
+        print(f'Normalized table columns in {len(changes)} XHTML documents', flush=True)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
 def add_inline_toc(path):
     """Make Calibre's EPUB 3 navigation document visible after the cover."""
     package_namespace = 'http://www.idpf.org/2007/opf'
@@ -764,6 +825,7 @@ def convert_book(source_path, public_root, arguments):
         with log_path.open('w', encoding='utf-8') as stream:
             subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=True)
         add_inline_toc(temporary_epub)
+        normalize_epub_tables(temporary_epub)
         if arguments.epubcheck:
             subprocess.run(['epubcheck', str(temporary_epub)], check=True)
         pending_epub = destination.with_suffix('.epub.part')
